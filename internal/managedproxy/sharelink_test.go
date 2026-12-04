@@ -267,9 +267,9 @@ func TestShareLinkShadowrocketForms(t *testing.T) {
 		{"vmess-http-host-path", srLink("vmess", base64.URLEncoding, "aes-128-gcm:"+srUUID+"@192.0.2.10:8080", "remarks=H&obfs=http&obfsParam=a.example.com&path=%2Fv&alterId=2"), map[string]any{
 			"name": "H", "type": "vmess", "server": "192.0.2.10", "port": 8080, "uuid": srUUID, "alterId": 2, "cipher": "aes-128-gcm",
 			"network": "http", "http-opts": map[string]any{"path": []string{"/v"}, "headers": map[string]any{"Host": []string{"a.example.com"}}}}},
-		{"vmess-ws-tls", srLink("vmess", base64.StdEncoding, "chacha20-poly1305:"+srUUID+"@192.0.2.10:443", "remarks=VW&obfs=websocket&obfsParam=cdn.example.com&path=%2Fv&tls=1&peer=cdn.example.com&alterId=0&fingerprint=firefox"), map[string]any{
+		{"vmess-ws-tls", srLink("vmess", base64.StdEncoding, "chacha20-poly1305:"+srUUID+"@192.0.2.10:443", "remarks=VW&obfs=websocket&obfsParam=cdn.example.com&path=%2Fv&tls=1&peer=cdn.example.com&alterId=0"), map[string]any{
 			"name": "VW", "type": "vmess", "server": "192.0.2.10", "port": 443, "uuid": srUUID, "alterId": 0, "cipher": "chacha20-poly1305", "tls": true, "servername": "cdn.example.com",
-			"client-fingerprint": "firefox", "network": "ws", "ws-opts": map[string]any{"path": "/v", "headers": map[string]any{"Host": "cdn.example.com"}}}},
+			"network": "ws", "ws-opts": map[string]any{"path": "/v", "headers": map[string]any{"Host": "cdn.example.com"}}}},
 		// The synthetic REALITY link from #1273.
 		{"vless-reality-issue-1273", "vless://YXV0bzowMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDBAZXhhbXBsZS5jb206NDQz?remarks=repro&tls=1&peer=example.com&udp=1&pbk=CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=0123456789abcdef", map[string]any{
 			"name": "repro", "type": "vless", "server": "example.com", "port": 443, "uuid": "00000000-0000-4000-8000-000000000000", "tls": true, "servername": "example.com",

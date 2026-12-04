@@ -108,6 +108,7 @@ test("localizeBackendMessage translates ErrLocalProxyNode and dynamic backend er
     "测速失败：节点未载入核心；请先应用节点以载入当前列表",
     "节点字段 server 存在重复写法，请仅保留一种",
     "Hysteria2 字段 up 与 up_mbps 冲突",
+    `没有可导入的节点，已跳过 1 个；第 1 个节点 "demo"：Shadowrocket 字段 fp 与 fingerprint 冲突`,
     "订阅的第 2 个节点 DNS 端口无效",
     "有 3 份节点列表未能从本机缓存读取，这些节点不会导入。可先在原软件中更新配置，再重新检测。",
     "以下节点未导入：WireGuard 暂不支持（2 个）；协议 ssr 暂不支持（1 个）",

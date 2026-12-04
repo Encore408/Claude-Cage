@@ -2861,6 +2861,7 @@
   "ShadowTLS v{0} 暂不支持（支持 v1～v3）": "ShadowTLS v{0} ገና አይደገፍም (v1–v3 ይደገፋሉ)",
   "ShadowTLS 只支持与 Shadowsocks 搭配": "ShadowTLS ከ Shadowsocks ጋር ብቻ ነው የሚደገፈው",
   "Shadowrocket 分享链接含有暂不支持的参数；请改用 Clash/Mihomo YAML": "የ Shadowrocket ማጋሪያ አገናኝ ገና የማይደገፉ መለኪያዎችን ይዟል፤ በምትኩ Clash/Mihomo YAML ይጠቀሙ",
+  "Shadowrocket 字段 fp 与 fingerprint 冲突": "የ Shadowrocket መስክ fp ከ fingerprint ጋር ይጋጫል",
   "Shadowsocks 分享链接的 obfs 模式无效": "የ Shadowsocks ማጋሪያ አገናኝ obfs ሁነታ ልክ አይደለም",
   "Shadowsocks 分享链接的插件暂不支持；请改用 Clash/Mihomo YAML": "የ Shadowsocks ማጋሪያ አገናኝ ፕለጊን ገና አይደገፍም፤ በምትኩ Clash/Mihomo YAML ይጠቀሙ",
   "Snell v{0} 暂不支持（支持 v1～v3）": "Snell v{0} ገና አይደገፍም (v1–v3 ይደገፋሉ)",

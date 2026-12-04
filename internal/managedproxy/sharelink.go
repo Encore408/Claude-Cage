@@ -382,7 +382,7 @@ var errShadowrocketParam = errors.New("Shadowrocket 分享链接含有暂不支�
 // may change how the node connects.
 var shadowrocketParams = map[string]bool{
 	"remarks": true, "obfs": true, "obfsParam": true, "path": true, "tls": true, "peer": true,
-	"allowInsecure": true, "alpn": true, "fp": true, "udp": true, "tfo": true, "mux": true, "xtls": true,
+	"allowInsecure": true, "alpn": true, "fp": true, "fingerprint": true, "udp": true, "tfo": true, "mux": true, "xtls": true,
 }
 
 // shadowrocketLink is the scheme://Base64(method:id@server:port)?params form
@@ -426,6 +426,13 @@ func parseShadowrocketLink(line, typ string, extra ...string) (*shadowrocketLink
 		if len(v) != 1 || !(shadowrocketParams[k] || slices.Contains(extra, k)) {
 			return nil, true, errShadowrocketParam
 		}
+	}
+	if q.Has("fingerprint") {
+		fingerprint := q.Get("fingerprint")
+		if q.Has("fp") && q.Get("fp") != fingerprint {
+			return nil, true, errors.New("Shadowrocket 字段 fp 与 fingerprint 冲突")
+		}
+		q.Set("fp", fingerprint)
 	}
 	name := ""
 	if n, err := url.PathUnescape(fragment); err == nil {

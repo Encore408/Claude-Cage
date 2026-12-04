@@ -2862,6 +2862,7 @@
   "ShadowTLS v{0} 暂不支持（支持 v1～v3）": "ShadowTLS v{0} weli lama taageero (waxaa la taageeraa v1–v3)",
   "ShadowTLS 只支持与 Shadowsocks 搭配": "ShadowTLS waxaa la taageeraa oo keliya marka lala isticmaalo Shadowsocks",
   "Shadowrocket 分享链接含有暂不支持的参数；请改用 Clash/Mihomo YAML": "Xiriirka la wadaago ee Shadowrocket wuxuu leeyahay halbeegyo weli aan la taageerin; fadlan isticmaal Clash/Mihomo YAML",
+  "Shadowrocket 字段 fp 与 fingerprint 冲突": "Goobta Shadowrocket ee fp waxay iska hor imanaysaa fingerprint",
   "Shadowsocks 分享链接的 obfs 模式无效": "Habka obfs ee xiriirka la wadaago ee Shadowsocks ma saxna",
   "Shadowsocks 分享链接的插件暂不支持；请改用 Clash/Mihomo YAML": "Plugin-ka xiriirka la wadaago ee Shadowsocks weli lama taageero; fadlan isticmaal Clash/Mihomo YAML",
   "Snell v{0} 暂不支持（支持 v1～v3）": "Snell v{0} weli lama taageero (waxaa la taageeraa v1–v3)",

@@ -2862,6 +2862,7 @@
   "ShadowTLS v{0} 暂不支持（支持 v1～v3）": "ShadowTLS v{0} aún no es compatible (se admite v1–v3)",
   "ShadowTLS 只支持与 Shadowsocks 搭配": "ShadowTLS solo es compatible junto con Shadowsocks",
   "Shadowrocket 分享链接含有暂不支持的参数；请改用 Clash/Mihomo YAML": "El enlace compartido de Shadowrocket contiene parámetros que aún no son compatibles; usa Clash/Mihomo YAML en su lugar",
+  "Shadowrocket 字段 fp 与 fingerprint 冲突": "El campo fp de Shadowrocket entra en conflicto con fingerprint",
   "Shadowsocks 分享链接的 obfs 模式无效": "El modo obfs del enlace compartido de Shadowsocks no es válido",
   "Shadowsocks 分享链接的插件暂不支持；请改用 Clash/Mihomo YAML": "El complemento del enlace compartido de Shadowsocks aún no es compatible; usa Clash/Mihomo YAML en su lugar",
   "Snell v{0} 暂不支持（支持 v1～v3）": "Snell v{0} aún no es compatible (se admite v1–v3)",

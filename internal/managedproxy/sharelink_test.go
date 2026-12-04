@@ -267,9 +267,9 @@ func TestShareLinkShadowrocketForms(t *testing.T) {
 		{"vmess-http-host-path", srLink("vmess", base64.URLEncoding, "aes-128-gcm:"+srUUID+"@192.0.2.10:8080", "remarks=H&obfs=http&obfsParam=a.example.com&path=%2Fv&alterId=2"), map[string]any{
 			"name": "H", "type": "vmess", "server": "192.0.2.10", "port": 8080, "uuid": srUUID, "alterId": 2, "cipher": "aes-128-gcm",
 			"network": "http", "http-opts": map[string]any{"path": []string{"/v"}, "headers": map[string]any{"Host": []string{"a.example.com"}}}}},
-		{"vmess-ws-tls", srLink("vmess", base64.StdEncoding, "chacha20-poly1305:"+srUUID+"@192.0.2.10:443", "remarks=VW&obfs=websocket&obfsParam=cdn.example.com&path=%2Fv&tls=1&peer=cdn.example.com&alterId=0"), map[string]any{
+		{"vmess-ws-tls", srLink("vmess", base64.StdEncoding, "chacha20-poly1305:"+srUUID+"@192.0.2.10:443", "remarks=VW&obfs=websocket&obfsParam=cdn.example.com&path=%2Fv&tls=1&peer=cdn.example.com&alterId=0&fingerprint=firefox"), map[string]any{
 			"name": "VW", "type": "vmess", "server": "192.0.2.10", "port": 443, "uuid": srUUID, "alterId": 0, "cipher": "chacha20-poly1305", "tls": true, "servername": "cdn.example.com",
-			"network": "ws", "ws-opts": map[string]any{"path": "/v", "headers": map[string]any{"Host": "cdn.example.com"}}}},
+			"client-fingerprint": "firefox", "network": "ws", "ws-opts": map[string]any{"path": "/v", "headers": map[string]any{"Host": "cdn.example.com"}}}},
 		// The synthetic REALITY link from #1273.
 		{"vless-reality-issue-1273", "vless://YXV0bzowMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDBAZXhhbXBsZS5jb206NDQz?remarks=repro&tls=1&peer=example.com&udp=1&pbk=CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=0123456789abcdef", map[string]any{
 			"name": "repro", "type": "vless", "server": "example.com", "port": 443, "uuid": "00000000-0000-4000-8000-000000000000", "tls": true, "servername": "example.com",
@@ -323,6 +323,35 @@ func TestShareLinkShadowrocketForms(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tc.reason)
 			}
 		})
+	}
+}
+
+func TestShareLinkShadowrocketFingerprintAlias(t *testing.T) {
+	link := srLink("vless", base64.StdEncoding, "auto:00000000-0000-4000-8000-000000000000@example.com:443",
+		"remarks=demo&tls=1&peer=example.com&udp=1&pbk=CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=0123456789abcdef&xtls=2")
+	for _, fp := range []string{"chrome", "firefox"} {
+		want, err := Parse([]byte(link+"&fp="+fp), "shadowrocket")
+		if err != nil || len(want) != 1 || want[0].Config["client-fingerprint"] != fp {
+			t.Fatalf("fp=%s: %v, %v", fp, want, err)
+		}
+		for _, query := range []string{"fingerprint=" + fp, "fp=" + fp + "&fingerprint=" + fp} {
+			got, err := Parse([]byte(link+"&"+query), "shadowrocket")
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: got %v, %v; want %v", query, got, err, want)
+			}
+		}
+	}
+	const conflict = "Shadowrocket 字段 fp 与 fingerprint 冲突"
+	for _, tc := range []struct{ query, reason string }{
+		{"fp=chrome&fingerprint=firefox", conflict},
+		{"fingerprint=firefox&fp=chrome", conflict},
+		{"fp=&fingerprint=firefox", conflict},
+		{"fingerprint=chrome&fingerprint=chrome", errShadowrocketParam.Error()},
+	} {
+		_, skipped, _ := parseNodes([]byte(link+"&"+tc.query), "shadowrocket")
+		if len(skipped) != 1 || skipped[0].Reason != tc.reason {
+			t.Errorf("%s: skipped %v, want %q", tc.query, skipped, tc.reason)
+		}
 	}
 }
 

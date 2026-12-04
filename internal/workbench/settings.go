@@ -124,6 +124,9 @@ func (s *Server) prepareEnvironment() error {
 	if err != nil {
 		return err
 	}
+	if s.projectRoot != "" && !paths.Equal(path, cage.DefaultEnvironmentDir(s.profile)) {
+		return errors.New("项目环境的传输目录指向了其他位置")
+	}
 	record.Directory = path
 	if err = writePrivate(filepath.Join(s.profile, "environment.json"), record); err != nil {
 		return err

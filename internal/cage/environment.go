@@ -66,15 +66,23 @@ func DefaultEnvironmentDir(profile string) string {
 	path := filepath.Clean(profile) + "-downloads"
 	if home, err := os.UserHomeDir(); err == nil {
 		defaultProfile := filepath.Join(home, ".claude-cage")
-		if IsProjectEnvironment(profile) {
-			// The ordinary guest mounts its entire downloads directory. Place
-			// each dedicated guest's transfers outside that mount and its peers'.
-			path = filepath.Join(defaultProfile+"-project-downloads", projectPathID(profile))
-		} else if !paths.Equal(profile, defaultProfile) && StorageContains(defaultProfile, profile) {
-			if relative, err := filepath.Rel(defaultProfile, profile); err == nil {
+		if !paths.Equal(profile, defaultProfile) && StorageContains(defaultProfile, profile) {
+			if IsProjectEnvironment(profile) {
+				// The default VM mounts its entire downloads directory. Dedicated
+				// guests below this profile need a separate tree outside it.
+				path = filepath.Join(defaultProfile+"-project-downloads", projectPathID(profile))
+			} else if relative, err := filepath.Rel(defaultProfile, profile); err == nil {
 				path = filepath.Join(defaultProfile+"-downloads", relative)
 			}
 		}
+	}
+	if IsProjectEnvironment(profile) {
+		// Preserve the unique leaf name. Following a replacement link here
+		// would make a different guest's transfer directory look like our own.
+		if parent, err := StoragePhysicalPath(filepath.Dir(path)); err == nil {
+			return filepath.Join(parent, filepath.Base(path))
+		}
+		return path
 	}
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		return real

@@ -114,6 +114,55 @@ func TestProjectEnvironmentBinding(t *testing.T) {
 	}
 }
 
+func TestProjectEnvironmentWithRelocatedProfile(t *testing.T) {
+	scratch := t.TempDir()
+	home := filepath.Join(scratch, "home with spaces")
+	base := filepath.Join(scratch, "config")
+	project := filepath.Join(scratch, "my project")
+	for _, dir := range []string{home, project} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	config, root, err := ProjectEnvironmentConfig(filepath.Join(base, "config.json"), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{profile: filepath.Dir(config), projectRoot: root}
+	if err := s.prepareEnvironment(); err != nil {
+		t.Fatal(err)
+	}
+	realBase, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cage.StorageContains(realBase, s.environmentDir()) {
+		t.Fatal("the project put its transfer mount back in the home directory after the profile was relocated")
+	}
+	peerStorage := filepath.Join(base, "another-profile")
+	if err := os.Mkdir(peerStorage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateWorkspace(peerStorage, s.profile); err == nil {
+		t.Fatal("a sibling of the relocated configuration can be shared as a project")
+	}
+}
+
+func TestProjectEnvironmentRejectsRedirectedTransfers(t *testing.T) {
+	_, a, b := projectEnvironmentFixture(t)
+	if err := b.prepareEnvironment(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(b.environmentDir(), a.environmentDir()); err != nil {
+		t.Skipf("test needs directory symlinks: %v", err)
+	}
+	if err := a.prepareEnvironment(); err == nil {
+		t.Fatal("A accepted B's transfer directory")
+	}
+}
+
 func projectToolClient(t *testing.T, s *Server, plugins ...hostbridge.Plugin) *mcp.ClientSession {
 	t.Helper()
 	token, err := s.hostToolsToken()

@@ -237,7 +237,13 @@ func (s *Server) updateClaudeDesktop() error {
 		observed[id] = window
 	}
 	s.setMessage("正在把 Claude Desktop 更新到官方最新版本，可在操作详情查看进度…")
-	script := "set -e\nsudo systemctl stop desktop-session.service\n" + cage.InstallTLS12Prelude(tls12Compat) + cage.ClaudeDesktopInstallScript()
+	// The default session unit is installed on first launch, which may be after this update.
+	script := `set -e
+load_state=$(systemctl show --property=LoadState --value desktop-session.service)
+if [ "$load_state" != not-found ]; then
+    sudo systemctl stop desktop-session.service
+fi
+` + cage.InstallTLS12Prelude(tls12Compat) + cage.ClaudeDesktopInstallScript()
 	var err error
 	if s.claudeDesktopHooks != nil && s.claudeDesktopHooks.maintenance != nil {
 		err = s.claudeDesktopHooks.maintenance(ctx, script)

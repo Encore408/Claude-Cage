@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Lee-xeo/Claude-Cage/internal/cage"
 )
 
 func TestClaudeDesktopSnapshotFailureReason(t *testing.T) {
@@ -66,6 +68,69 @@ func TestClaudeDesktopControlBoundary(t *testing.T) {
 		if w := request(s, "POST", "/api/claude-desktop/resize", s.origin, body, true); w.Code != 400 {
 			t.Fatalf("invalid geometry: %d", w.Code)
 		}
+	}
+}
+
+func TestClaudeDesktopUpdateBeforeInstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("guest maintenance fixture requires POSIX executables")
+	}
+	bin := t.TempDir()
+	for name, script := range map[string]string{
+		"sudo": "#!/bin/sh\nexec \"$@\"\n",
+		"systemctl": `#!/bin/sh
+case "$*" in
+	"show --property=LoadState --value desktop-session.service") echo "$LOAD_STATE"; exit "$SHOW_STATUS" ;;
+	"stop desktop-session.service") echo stop; exit "$STOP_STATUS" ;;
+	*) exit 99 ;;
+esac
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name, loadState, showStatus, stopStatus string
+		wantExit                                int
+		wantTrace                               string
+	}{
+		{"never opened", "not-found", "0", "5", 0, "install"},
+		{"installed", "loaded", "0", "0", 0, "stop\ninstall"},
+		{"stop failed", "loaded", "0", "23", 23, "stop"},
+		{"stop returned 5 for existing service", "loaded", "0", "5", 5, "stop"},
+		{"cannot query service", "", "42", "0", 42, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testServer(t)
+			var trace []byte
+			s.claudeDesktopHooks = &claudeDesktopTestHooks{
+				inspect: func(context.Context) (map[string]desktopObservation, error) { return nil, nil },
+				maintenance: func(ctx context.Context, script string) error {
+					preflight, ok := strings.CutSuffix(script, cage.ClaudeDesktopInstallScript())
+					if !ok {
+						t.Fatal("missing Desktop installer")
+					}
+					cmd := exec.CommandContext(ctx, "sh", "-c", preflight+"echo install")
+					cmd.Env = []string{"PATH=" + bin, "LOAD_STATE=" + tc.loadState, "SHOW_STATUS=" + tc.showStatus, "STOP_STATUS=" + tc.stopStatus}
+					var err error
+					trace, err = cmd.CombinedOutput()
+					return err
+				},
+			}
+			err := s.updateClaudeDesktop()
+			code := 0
+			if err != nil {
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) {
+					t.Fatal(err)
+				}
+				code = exitErr.ExitCode()
+			}
+			if code != tc.wantExit || strings.TrimSpace(string(trace)) != tc.wantTrace {
+				t.Fatalf("exit %d, trace %q; want exit %d, trace %q", code, trace, tc.wantExit, tc.wantTrace)
+			}
+		})
 	}
 }
 

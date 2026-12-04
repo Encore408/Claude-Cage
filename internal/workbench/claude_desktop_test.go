@@ -97,6 +97,8 @@ esac
 	}{
 		{"never opened", "not-found", "0", "5", 0, "install"},
 		{"installed", "loaded", "0", "0", 0, "stop\ninstall"},
+		{"masked service", "masked", "0", "0", 0, "stop\ninstall"},
+		{"invalid service settings", "bad-setting", "0", "23", 23, "stop"},
 		{"stop failed", "loaded", "0", "23", 23, "stop"},
 		{"stop returned 5 for existing service", "loaded", "0", "5", 5, "stop"},
 		{"cannot query service", "", "42", "0", 42, ""},

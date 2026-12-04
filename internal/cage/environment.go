@@ -1,6 +1,8 @@
 package cage
 
 import (
+	"crypto/sha256"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"os"
@@ -14,6 +16,32 @@ import (
 type EnvironmentRecord struct {
 	Directory         string `json:"directory"`
 	IdentityDirectory string `json:"identity_directory,omitempty"`
+}
+
+const projectEnvironmentsDir = "p"
+
+var projectIDEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+func projectPathID(path string) string {
+	digest := sha256.Sum256([]byte(filepath.Clean(path)))
+	return projectIDEncoding.EncodeToString(digest[:8])
+}
+
+// ProjectEnvironmentProfile uses short components so the platform can create
+// Lima's Unix sockets. The controller also verifies the full bound path.
+func ProjectEnvironmentProfile(base, root string) string {
+	return filepath.Join(base, projectEnvironmentsDir, projectPathID(root))
+}
+
+// A named layout lets a controller fail closed even if its binding record
+// is missing, without treating an ordinary custom profile as project-bound.
+func IsProjectEnvironment(profile string) bool {
+	name := filepath.Base(profile)
+	if filepath.Base(filepath.Dir(profile)) != projectEnvironmentsDir || len(name) != projectIDEncoding.EncodedLen(8) {
+		return false
+	}
+	_, err := projectIDEncoding.DecodeString(strings.ToLower(name))
+	return err == nil
 }
 
 func LoadEnvironmentRecord(profile string) (EnvironmentRecord, error) {
@@ -38,7 +66,11 @@ func DefaultEnvironmentDir(profile string) string {
 	path := filepath.Clean(profile) + "-downloads"
 	if home, err := os.UserHomeDir(); err == nil {
 		defaultProfile := filepath.Join(home, ".claude-cage")
-		if !paths.Equal(profile, defaultProfile) && StorageContains(defaultProfile, profile) {
+		if IsProjectEnvironment(profile) {
+			// The ordinary guest mounts its entire downloads directory. Place
+			// each dedicated guest's transfers outside that mount and its peers'.
+			path = filepath.Join(defaultProfile+"-project-downloads", projectPathID(profile))
+		} else if !paths.Equal(profile, defaultProfile) && StorageContains(defaultProfile, profile) {
 			if relative, err := filepath.Rel(defaultProfile, profile); err == nil {
 				path = filepath.Join(defaultProfile+"-downloads", relative)
 			}

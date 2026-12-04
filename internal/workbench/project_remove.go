@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/Lee-xeo/Claude-Cage/internal/paths"
 )
 
 func (s *Server) removeProject(w http.ResponseWriter, r *http.Request) {
@@ -30,6 +32,10 @@ func (s *Server) removeProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := input.Workspace
+	if s.projectRoot != "" && paths.Equal(path, s.projectRoot) {
+		http.Error(w, "这是该环境绑定的项目。可以在插件页撤销主机工具授权。", http.StatusConflict)
+		return
+	}
 	if path == "" || isClientMountPath(path) {
 		http.Error(w, "请选择已添加的项目；客户端共享请使用停止共享。", http.StatusBadRequest)
 		return

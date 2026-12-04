@@ -53,7 +53,10 @@ export const pluginTitle = (plugin, fallbackSource = null) => plugin.built_in &&
   || localizedPluginText(plugin, "displayName", activeInterfaceLanguage(), fallbackSource)
   || plugin.display_name
   || words(plugin.name).map(word => word[0].toUpperCase() + word.slice(1)).join(" ") || plugin.name;
-const pluginText = (plugin, fallbackSource = null) => plugin.built_in && builtIn[plugin.name] && translate(builtIn[plugin.name].description)
+const projectCommands = plugin => plugin?.built_in && plugin.name === "commands" && plugin.permissions && !plugin.permissions.includes("files");
+const projectCommandText = () => translate("在已打开的项目文件夹中运行命令，较长的命令可在后台运行并稍后读取结果。");
+const pluginText = (plugin, fallbackSource = null) => projectCommands(plugin) && projectCommandText()
+  || plugin.built_in && builtIn[plugin.name] && translate(builtIn[plugin.name].description)
   || localizedPluginText(plugin, "description", activeInterfaceLanguage(), fallbackSource)
   || plugin.description || translate("插件没有提供说明");
 const permissionText = list => list?.length ? list.map(name => permissions[name]?.title ? translate(permissions[name].title) : name).join(translate("、")) : translate("未声明任何权限");
@@ -723,8 +726,16 @@ function CopyField({ value, label }) {
   );
 }
 
-function confirmHostMode(onConfirm) {
+function confirmHostMode(onConfirm, project) {
   const host = isRemoteClient() ? getClientContext().name || translate("远程主机") : "";
+  if (project) {
+    return onConfirm({
+      title: host ? translate("允许远程主机「{0}」使用主机模式？", host) : translate("在本机运行命令"),
+      confirm: "始终允许",
+      body: host ? [translate("将在远程主机「{0}」上运行。", host), project].join("\n")
+        : translate("之后 Claude 在 {0} 中运行命令时不再询问。命令以你的系统账户权限在这台电脑上运行，可以随时在这里撤销。", project),
+    });
+  }
   return onConfirm({
     title: host ? translate("允许远程主机「{0}」使用主机模式？", host) : "在本机始终允许主机模式？",
     confirm: "始终允许",
@@ -745,7 +756,7 @@ function Grants({ model, plugin, onConfirm }) {
     const always = Boolean(plugin.always);
     const projects = plugin.always_projects || [];
     const setComputerAlways = async next => {
-      if (next && !await confirmHostMode(onConfirm)) return;
+      if (next && !await confirmHostMode(onConfirm, model.view.project_root)) return;
       await change({ plugin: plugin.name, always: next }, key);
     };
     const revokeProject = async project => {
@@ -756,7 +767,9 @@ function Grants({ model, plugin, onConfirm }) {
         <div className="plugin-grants-head">
           <div>
             <strong>{tr("授权")}</strong>
-            <p>{always ? tr("主机模式的命令和文件工具已获授权，可随时切回每次询问。") : tr("使用主机模式的命令和文件工具前会先询问。")}</p>
+            <p>{model.view.project_root
+              ? <>{tr("项目")} <code>{model.view.project_root}</code></>
+              : always ? tr("主机模式的命令和文件工具已获授权，可随时切回每次询问。") : tr("使用主机模式的命令和文件工具前会先询问。")}</p>
           </div>
           <div className="plugin-segmented" role="radiogroup" aria-label={tr("调用工具时")}>
             <button type="button" role="radio" aria-checked={!always} disabled={Boolean(busy)} onClick={() => always && setComputerAlways(false)}>{tr("每次询问")}</button>
@@ -920,7 +933,7 @@ function Detail({ model, name, onConfirm, onPage }) {
   const on = plugin?.enabled !== false && (!hostMode || view.enabled);
   const togglePlugin = async () => {
     if (hostMode && !on) {
-      if (!await confirmHostMode(onConfirm)) return;
+      if (!await confirmHostMode(onConfirm, view.project_root)) return;
       await change({ enabled: true, plugin: name, on: true, always: true }, `switch:${name}`);
     } else {
       await change({ plugin: name, on: !on }, `switch:${name}`);
@@ -1017,7 +1030,8 @@ function Detail({ model, name, onConfirm, onPage }) {
           </> : tab !== "permissions" ? tools.length ? <ul className="plugin-tool-list">
             {tools.map(tool => <li key={tool.name}>
               <span className="plugin-tool-icon"><Wrench size={15} /></span>
-              <div><code>{tool.name}</code><p>{toolNotes[tool.name] ? tr(toolNotes[tool.name]) : tool.description || tr("没有说明")}</p></div>
+              <div><code>{tool.name}</code><p>{projectCommands(plugin) && tool.name === "run_command" ? projectCommandText()
+                : toolNotes[tool.name] ? tr(toolNotes[tool.name]) : tool.description || tr("没有说明")}</p></div>
             </li>)}
           </ul> : <div className="plugin-empty compact">
             <Wrench size={22} />

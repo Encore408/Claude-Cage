@@ -110,6 +110,10 @@ done`
 }
 
 func (s *Server) guestClientShare(w http.ResponseWriter, r *http.Request) {
+	if s.projectRoot != "" {
+		http.Error(w, "项目专用环境仅使用已绑定的本机项目", http.StatusForbidden)
+		return
+	}
 	if runtime.GOOS != "linux" || !containerenv.Configured(s.profile) {
 		http.NotFound(w, r)
 		return

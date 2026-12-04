@@ -26,10 +26,10 @@ var hostCommandsPermissions = []string{"commands", "files"}
 // grants, for the built-in commands plugin, a legacy project grant, or one
 // external plugin, until the user takes it back.
 type hostApprovals struct {
-	checkProject func(string) error
-	ask          func(ctx context.Context, title, msg string) (desktop.Scope, bool)
-	uiAsk        func(ctx context.Context, req uiApprovalRequest) (desktop.Scope, bool)
-	remoteAsk    func(ctx context.Context, prompt remoteApprovalPrompt) (desktop.Scope, bool)
+	checkDir  func(string) error
+	ask       func(ctx context.Context, title, msg string) (desktop.Scope, bool)
+	uiAsk     func(ctx context.Context, req uiApprovalRequest) (desktop.Scope, bool)
+	remoteAsk func(ctx context.Context, prompt remoteApprovalPrompt) (desktop.Scope, bool)
 	// allowAnyDir enables computer-wide commands/files grants under
 	// plugin:commands instead of scoping grants per project.
 	allowAnyDir bool
@@ -53,20 +53,20 @@ func newHostApprovals() *hostApprovals {
 }
 
 func (a *hostApprovals) approve(ctx context.Context, request hostbridge.CommandRequest) error {
-	if !a.allowAnyDir && a.checkProject != nil {
-		if err := a.checkProject(request.Project); err != nil {
+	if !a.allowAnyDir && a.checkDir != nil {
+		if err := a.checkDir(request.Dir); err != nil {
 			return err
 		}
 	}
 	// If already granted (whole commands plugin or legacy project grant), skip
 	// the dialog-displayability limit so long scripts or agent prompts run.
-	if a.alwaysAllowed(hostGrantPlugin+hostCommandsPlugin, hostCommandsPermissions) ||
+	if a.allowAnyDir && a.alwaysAllowed(hostGrantPlugin+hostCommandsPlugin, hostCommandsPermissions) ||
 		(request.Project != "" && a.alwaysAllowed(hostGrantProject+request.Project, []string{"commands"})) {
 		if strings.ContainsRune(request.Command, '\x00') || strings.ContainsRune(request.Stdin, '\x00') {
 			return unshowableRequest("the request contains NUL bytes and was not run")
 		}
-		if !a.allowAnyDir && a.checkProject != nil {
-			return a.checkProject(request.Project)
+		if !a.allowAnyDir && a.checkDir != nil {
+			return a.checkDir(request.Dir)
 		}
 		return nil
 	}
@@ -114,8 +114,8 @@ func (a *hostApprovals) approve(ctx context.Context, request hostbridge.CommandR
 	length := len(prompt.Command)
 	err := a.decideWithRequest(ctx, grantKey, grantPerms, shown, length,
 		"允许 Claude 在这台电脑上运行命令？", hostApprovalMessage(request, prompt.Command, a.allowAnyDir), prompt, uiReq, false)
-	if err == nil && !a.allowAnyDir && a.checkProject != nil {
-		return a.checkProject(request.Project)
+	if err == nil && !a.allowAnyDir && a.checkDir != nil {
+		return a.checkDir(request.Dir)
 	}
 	return err
 }
@@ -250,14 +250,12 @@ func (a *hostApprovals) decideWithRequest(ctx context.Context, key string, permi
 	case !answered:
 		return errors.New("no approval dialog could be shown on the user's computer, so nothing was run")
 	case scope == desktop.Always:
-		if !forceAsk {
-			// Kept for this start even if it cannot be written down.
+		if !forceAsk && (a.grants == nil || a.grants.grant(key, permissions) != nil) {
+			// Only fall back to this session if the grant could not be saved.
+			// A successful write remains revocable for every active caller.
 			a.mu.Lock()
 			a.allowed[key] = true
 			a.mu.Unlock()
-			if a.grants != nil {
-				_ = a.grants.grant(key, permissions)
-			}
 		}
 	case scope != desktop.Once:
 		return errors.New("the user did not approve this request, so nothing was run")

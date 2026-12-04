@@ -62,6 +62,14 @@ func validateHostProjectData(root, profile string) error {
 		return err
 	}
 	defaultProfile := filepath.Join(home, ".claude-cage")
+	transfers, err := cage.StoragePhysicalPath(defaultProfile + "-project-downloads")
+	if err != nil {
+		return err
+	}
+	if cage.StoragePathsOverlap(root, transfers) &&
+		!(cage.IsProjectEnvironment(profile) && paths.Equal(root, cage.DefaultEnvironmentDir(profile))) {
+		return errors.New("其他项目环境的传输目录不能共享")
+	}
 	// Independent profiles also protect disks and backups of the default workload.
 	if !paths.Equal(profile, defaultProfile) {
 		private, err := privateProjectDirectories(defaultProfile)

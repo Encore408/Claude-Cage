@@ -134,6 +134,9 @@ func (s *Server) prepareEnvironment() error {
 			p.Workspace = ""
 		}
 	}
+	if s.projectRoot != "" {
+		p.Workspace = s.projectRoot
+	}
 	if p.Workspace == "" {
 		if saved, err := s.readSharedProjects(); err == nil {
 			for _, candidate := range saved.Paths {

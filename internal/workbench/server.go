@@ -50,6 +50,7 @@ type controlFile struct {
 	Controller ControllerIdentity `json:"controller"`
 }
 type Server struct {
+	projectRoot                                      string // immutable host-side binding for a dedicated project environment
 	shellLoginWatch                                  shellLoginWatchState
 	desktopCatalogRevision                           atomic.Uint64
 	desktopLoginWatch                                desktopWatchState
@@ -270,6 +271,10 @@ func serve(configPath string, clientOnly bool, fullConfigPath string) (returned 
 	defer s.uiApprovals.close()
 	defer s.remote.close()
 	if workload {
+		s.projectRoot, err = readProjectBinding(profile)
+		if err != nil {
+			return err
+		}
 		if err = cage.RecoverStorage(context.Background(), profile, nil); err != nil {
 			s.failStorageRecovery(err)
 		}

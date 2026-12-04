@@ -123,6 +123,10 @@ func launchHostCLIDesktop(config string, windowOnly bool) error {
 		}
 		command = "/usr/bin/open"
 		args = []string{"-a", bundle}
+		if cage.IsProjectEnvironment(filepath.Dir(config)) {
+			// Reusing the default app instance would discard this profile's environment.
+			args = append(args, "-n")
+		}
 		for _, entry := range launchEnv {
 			args = append(args, "--env", entry)
 		}

@@ -38,6 +38,9 @@ import (
 const help = `Claude Cage — local isolated Claude development
 
 cage               Show this command overview
+cage --project-env DIR claude [args...]   Run in DIR using its own persistent
+                   environment and tool permissions. Use the same prefix with
+                   up, start, status, stop, restart, login, or account.
 cage claude [args...]   Run Claude Code with the default account in the current
                    project. Pass Claude prompts, options and subcommands directly.
                    git diff | cage claude -p "Review this diff" --output-format json
@@ -121,7 +124,16 @@ func run() int {
 	cli.UpdateHint = "run 'cage update' to update Cage"
 	// --reset deletes the environment's disk with the user's files and logins.
 	cli.StaleBaseHint = "提示：Cage 的基础镜像比当前环境新。当前环境的磁盘会保留，不需要重建；请在 Cage 的“设置 > 环境与恢复”中更新环境组件或环境工具，也可以运行 cage update-tools。"
-	args, namedAccount, err := cageArgs(os.Args[1:])
+	input := os.Args[1:]
+	var projectDir string
+	if len(input) > 0 && input[0] == "--project-env" {
+		if len(input) < 3 || strings.TrimSpace(input[1]) == "" {
+			fmt.Fprintln(os.Stderr, "Usage: cage --project-env DIR claude [args...] | up | start | status | stop | restart | login | account")
+			return 2
+		}
+		projectDir, input = input[1], input[2:]
+	}
+	args, namedAccount, err := cageArgs(input)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -135,6 +147,12 @@ func run() int {
 			fmt.Print(text)
 			return 0
 		}
+	}
+	if projectDir != "" && !namedAccount && !slices.Contains([]string{"claude", "up", "start", "status", "stop", "restart", "login", "account"}, args[0]) {
+		return fail(errors.New("请选择项目环境的终端或管理命令"))
+	}
+	if projectDir != "" && args[0] == "stop" && len(args) != 1 {
+		return fail(errors.New("usage: cage --project-env DIR stop"))
 	}
 	var updateOptions hostUpdateOptions
 	if args[0] == "update" {
@@ -206,6 +224,19 @@ func run() int {
 	path, err = filepath.Abs(path)
 	if err != nil {
 		return fail(err)
+	}
+	if projectDir != "" {
+		var root string
+		path, root, err = workbench.ProjectEnvironmentConfig(path, projectDir)
+		if err != nil {
+			return fail(err)
+		}
+		if err := os.Setenv(cage.ConfigEnv, path); err != nil {
+			return fail(err)
+		}
+		if err := os.Chdir(root); err != nil {
+			return fail(err)
+		}
 	}
 	if args[0] == "update" {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

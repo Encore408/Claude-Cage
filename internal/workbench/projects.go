@@ -203,6 +203,9 @@ func (s *Server) ensureProjectShare(path string) (returned error) {
 	if err != nil {
 		return err
 	}
+	if err := s.checkBoundProject(path); err != nil {
+		return err
+	}
 	defer func() {
 		if returned != nil {
 			if _, err := s.projectWorkspace(path); err != nil {

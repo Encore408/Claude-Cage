@@ -145,19 +145,25 @@ func (s *Server) ensureHostTools() error {
 	return cleanupErr
 }
 
-func (s *Server) startHostTools(serving bool) error {
-	token, err := s.hostToolsToken()
-	if err != nil {
-		return err
-	}
+func (s *Server) hostToolApprovals() *hostApprovals {
 	approvals := newHostApprovals()
-	approvals.allowAnyDir = true
-	approvals.checkProject = s.checkCLIHostProject
+	approvals.allowAnyDir = s.projectRoot == ""
+	approvals.checkDir = s.checkBoundProject
+	approvals.grants = s.hostGrantStore()
 	approvals.remoteAsk = s.remoteApprovals.ask
 	approvals.uiAsk = s.uiApprovals.ask
 	approvals.neverAlways[workspaceControlPlugin+"/"+workspaceControlManageTool] = true
 	// Preferences include the command every new terminal runs.
 	approvals.neverAlways[workspaceControlPlugin+"/"+workspaceControlPreferencesTool] = true
+	return approvals
+}
+
+func (s *Server) startHostTools(serving bool) error {
+	token, err := s.hostToolsToken()
+	if err != nil {
+		return err
+	}
+	approvals := s.hostToolApprovals()
 	jobs := hostbridge.NewJobs()
 	ctx, cancel := context.WithCancel(s.lifetimeContext())
 	// Plugins the user installed run beside the built-in command tool. One
@@ -215,22 +221,13 @@ func (s *Server) startHostTools(serving bool) error {
 	}
 	var plugins []hostbridge.Plugin
 	if !slices.Contains(off, hostCommandsPlugin) {
-		plugins = append(plugins, hostbridge.Command{
-			Dirs:          s.hostToolDirs,
-			DefaultDir:    s.hostActiveProjectDir,
-			MapDir:        paths.FromGitBash,
-			Approve:       approvals.approve,
-			ApproveFile:   approvals.approveFile,
-			Jobs:          jobs,
-			AllowAnyDir:   true,
-			ProtectedDirs: s.hostProtectedDirs,
-		})
+		plugins = append(plugins, s.hostCommand(approvals, jobs))
 	}
 	for _, plugin := range external {
 		plugins = append(plugins, plugin)
 	}
 	// What each plugin declares decides whether a grant still covers it.
-	approvals.grants, approvals.permissions = s.hostGrantStore(), map[string][]string{}
+	approvals.permissions = map[string][]string{}
 	for _, plugin := range external {
 		approvals.permissions[plugin.Manifest.Name] = plugin.Manifest.Permissions
 		// A plugin that stays inside the environment, declaring nothing
@@ -474,11 +471,25 @@ func (s *Server) hostProtectedDirs() []string {
 	return []string{s.profile}
 }
 
+func (s *Server) hostCommand(approvals *hostApprovals, jobs *hostbridge.Jobs) hostbridge.Command {
+	return hostbridge.Command{
+		Dirs: s.hostToolDirs, DefaultDir: s.hostActiveProjectDir, MapDir: paths.FromGitBash,
+		Approve: approvals.approve, ApproveFile: approvals.approveFile, Jobs: jobs,
+		AllowAnyDir: s.projectRoot == "", ProtectedDirs: s.hostProtectedDirs,
+	}
+}
+
 // hostToolDirs are the folders the user opened as projects, the current one
 // first: the same folders the environment already reads and writes.
 func (s *Server) hostToolDirs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.projectRoot != "" {
+		if _, ok := s.projectShares[s.projectRoot]; ok {
+			return []string{s.projectRoot}
+		}
+		return nil
+	}
 	var dirs []string
 	for path := range s.projectShares {
 		if path != s.preferences.Workspace {
@@ -696,7 +707,7 @@ func (s *Server) applyHostToolsConfig(ctx context.Context, guest Guest, token st
 	if !prefs.HostTools {
 		return writeHostToolsConfig(ctx, guest, "", "remove")
 	}
-	hostMode := !slices.Contains(hostPluginsOff(prefs), hostCommandsPlugin)
+	hostMode := s.projectRoot == "" && !slices.Contains(hostPluginsOff(prefs), hostCommandsPlugin)
 	return writeHostToolsConfigMode(ctx, guest, token, "add", hostMode)
 }
 

@@ -149,6 +149,7 @@ func hostPluginUnavailable(reason string) string {
 }
 
 type hostToolsView struct {
+	ProjectRoot string `json:"project_root,omitempty"`
 	// Available is false where the tools cannot run at all.
 	Available bool   `json:"available"`
 	Enabled   bool   `json:"enabled"`
@@ -190,6 +191,7 @@ func (s *Server) hostToolsView() hostToolsView {
 	}
 	s.mu.Unlock()
 	view := hostToolsView{
+		ProjectRoot:  s.projectRoot,
 		Available:    !s.clientOnly,
 		Enabled:      enabled,
 		Running:      tools != nil && tools.serving,
@@ -218,18 +220,22 @@ func (s *Server) hostToolsView() hostToolsView {
 		}
 	}
 	grants := s.hostGrantStore()
+	key, permissions := hostGrantPlugin+hostCommandsPlugin, hostCommandsPermissions
+	if s.projectRoot != "" {
+		key, permissions = hostGrantProject+s.projectRoot, []string{"commands"}
+	}
 	view.Plugins = []hostPluginView{{
 		Name:           hostCommandsPlugin,
 		BuiltIn:        true,
 		Kind:           hostbridge.KindHost,
 		Supported:      true,
 		Enabled:        !slices.Contains(off, hostCommandsPlugin),
-		Always:         grants.allowed(hostGrantPlugin+hostCommandsPlugin, hostCommandsPermissions),
+		Always:         grants.allowed(key, permissions),
 		AlwaysProjects: grants.projects(),
 		Loaded:         tools != nil && tools.serving && !slices.Contains(off, hostCommandsPlugin),
-		Permissions:    hostCommandsPermissions,
-		Tools:          hostbridge.CommandToolInfos(true, true),
-		Prompts:        (hostbridge.Command{AllowAnyDir: true}).PromptList(),
+		Permissions:    permissions,
+		Tools:          hostbridge.CommandToolInfos(true, s.projectRoot == ""),
+		Prompts:        (hostbridge.Command{AllowAnyDir: s.projectRoot == ""}).PromptList(),
 	}}
 	entries, _ := os.ReadDir(view.Directory)
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
@@ -350,6 +356,18 @@ func (s *Server) hostToolProject(dir string) (string, bool) {
 func (s *Server) setHostPluginAlways(name, project string, always bool) error {
 	grants := s.hostGrantStore()
 	if name == hostCommandsPlugin {
+		if s.projectRoot != "" {
+			if project != "" && project != s.projectRoot {
+				return errors.New("此授权仅适用于环境绑定的项目")
+			}
+			project = s.projectRoot
+			if always {
+				if err := s.checkBoundProject(project); err != nil {
+					return err
+				}
+				return grants.grant(hostGrantProject+project, []string{"commands"})
+			}
+		}
 		if always {
 			if project == "" {
 				return grants.grant(hostGrantPlugin+hostCommandsPlugin, hostCommandsPermissions)

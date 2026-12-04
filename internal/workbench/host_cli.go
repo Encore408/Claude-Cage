@@ -296,6 +296,9 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 		if err != nil {
 			return nil, err
 		}
+		if err := s.checkBoundProject(dir); err != nil {
+			return nil, err
+		}
 		cwd = guestPath(dir)
 		groups, err := s.projectGroups()
 		if err != nil {

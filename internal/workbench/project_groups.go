@@ -191,6 +191,10 @@ func (s *Server) saveProject(w http.ResponseWriter, r *http.Request) {
 				requestError(w, err)
 				return
 			}
+			if err := s.checkBoundProject(path); err != nil {
+				requestError(w, err)
+				return
+			}
 			if !slices.Contains(folders, path) {
 				folders = append(folders, path)
 			}

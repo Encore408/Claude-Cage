@@ -87,6 +87,57 @@ printf applied > "$MANIFEST_DIR/applied"
 	}
 }
 
+func TestGuestManifestAfterLegacyCleanup(t *testing.T) {
+	// Run the shipped cleanup without touching host files. The process probe
+	// reports no legacy processes, so all three removal lists are traversed.
+	body := `systemctl() { return 1; }
+getent() { return 1; }
+sudo() {
+  case "$1" in
+    python3) return 1 ;;
+    rm) if [ "${!#}" = "$FAIL_REMOVE" ]; then return 23; fi ;;
+  esac
+}
+` + guestLegacyCleanup + `
+touch "$MANIFEST_DIR/applied"
+`
+	for name, failRemove := range map[string]string{
+		"success":   "",
+		"program":   "/usr/local/bin/cage-open",
+		"file":      "/usr/local/share/cage-webvnc",
+		"directory": "/usr/local/lib/cage-phone-desktop",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("FAIL_REMOVE", failRemove)
+			out, err := runGuestManifestStart(t, dir, body, "missing", false)
+			manifest := filepath.Join(dir, "components.json")
+			pending := filepath.Join(dir, "components.updating")
+			if failRemove == "" {
+				if err != nil {
+					t.Fatalf("cleanup failed: %v\n%s", err, out)
+				}
+				if _, err := os.Stat(manifest); err != nil {
+					t.Fatal("manifest was not published", err)
+				}
+				if _, err := os.Stat(pending); !os.IsNotExist(err) {
+					t.Fatal("successful cleanup retained the recovery marker", err)
+				}
+				return
+			}
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 23 {
+				t.Fatalf("expected removal failure for %s (exit 23), got %v\n%s", failRemove, err, out)
+			}
+			if _, err := os.Stat(manifest); !os.IsNotExist(err) {
+				t.Fatal("failed cleanup published a manifest", err)
+			}
+			if _, err := os.Stat(pending); err != nil {
+				t.Fatal("failed cleanup lost the recovery marker", err)
+			}
+		})
+	}
+}
+
 // skipGuestScriptOnWindows skips a test that runs a guest shell or Python
 // script on the host: the script runs only in the Linux guest, and the Linux
 // and macOS jobs run these tests. Git Bash on Windows lacks the guest's tools.

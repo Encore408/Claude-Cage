@@ -117,13 +117,16 @@ if legacy_running; then
   fi
 else
   printf '%s\n' "$legacy_programs" | while read -r former _; do
-    [ -n "$former" ] && sudo rm -f -- "$former"
+    [ -n "$former" ] || continue
+    sudo rm -f -- "$former"
   done
   printf '%s\n' "$legacy_files" | while read -r former; do
-    [ -n "$former" ] && sudo rm -f -- "$former"
+    [ -n "$former" ] || continue
+    sudo rm -f -- "$former"
   done
   printf '%s\n' "$legacy_directories" | while read -r former; do
-    [ -n "$former" ] && sudo rm -rf --one-file-system -- "$former"
+    [ -n "$former" ] || continue
+    sudo rm -rf --one-file-system -- "$former"
   done
   if [ -L /run/cage-audio ]; then sudo rm -f /run/cage-audio; fi
   # Sockets and display settings of the former input and display helpers.

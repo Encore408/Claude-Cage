@@ -128,6 +128,8 @@ type ToolRequest struct {
 	Plugin    string
 	Tool      string
 	Arguments string
+	// Project is the host-selected root of a dedicated environment.
+	Project string
 	// FromView says the plugin's own page made the call, not the model.
 	FromView bool
 }
@@ -244,6 +246,7 @@ type External struct {
 	Dir      string
 	// ProjectDir is substituted for ${PROJECT_DIR} in host plugin arguments.
 	ProjectDir   string
+	BoundProject string
 	CheckProject func(string) error
 	Approve      func(context.Context, ToolRequest) error
 	// Env, if set, gives the variables added for the plugin's program on
@@ -302,10 +305,15 @@ func (e *External) Restart(ctx context.Context, projectDir func() string) error 
 	defer e.restarting.Unlock()
 	e.mu.Lock()
 	old := e.session
-	e.session = nil
 	if projectDir != nil {
-		e.ProjectDir = projectDir()
+		dir := projectDir()
+		if old != nil && e.BoundProject != "" && dir == e.BoundProject && dir == e.ProjectDir {
+			e.mu.Unlock()
+			return nil
+		}
+		e.ProjectDir = dir
 	}
+	e.session = nil
 	dir := e.ProjectDir
 	e.mu.Unlock()
 	if old != nil {
@@ -331,6 +339,14 @@ func (e *External) open(ctx context.Context, projectDir string) (*mcp.ClientSess
 	command := e.Manifest.serverCommand()
 	if len(command) == 0 {
 		return nil, nil, nil, fmt.Errorf("plugin %s has no MCP server", e.Manifest.Name)
+	}
+	if e.BoundProject != "" && e.UsesProjectDir() {
+		if projectDir == "" {
+			return nil, nil, nil, &MissingProjectDirError{Plugin: e.Manifest.Name}
+		}
+		if err := e.checkModelProject(projectDir, false); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	var cmd *exec.Cmd
 	bareProgram := ""
@@ -630,8 +646,13 @@ func (e *External) call(ctx context.Context, name string, arguments json.RawMess
 }
 
 func (e *External) callWithin(ctx context.Context, name string, arguments json.RawMessage, fromView bool, wait time.Duration) (*mcp.CallToolResult, error) {
+	if e.BoundProject != "" {
+		if err := e.checkModelProject(e.BoundProject, fromView); err != nil {
+			return nil, err
+		}
+	}
 	if e.Approve != nil {
-		if err := e.Approve(ctx, ToolRequest{Plugin: e.Manifest.Name, Tool: name, Arguments: string(arguments), FromView: fromView}); err != nil {
+		if err := e.Approve(ctx, ToolRequest{Plugin: e.Manifest.Name, Tool: name, Arguments: string(arguments), Project: e.BoundProject, FromView: fromView}); err != nil {
 			return nil, &RefusedError{err}
 		}
 	}
@@ -750,12 +771,18 @@ func (e *External) getPrompt(ctx context.Context, name string, arguments map[str
 // A program with a project argument is bound to the directory it started in.
 // The check uses the same snapshot as the session being called, even on retry.
 func (e *External) checkModelProject(dir string, fromView bool) error {
-	if fromView || e.CheckProject == nil || !e.UsesProjectDir() {
+	if !e.UsesProjectDir() || fromView && e.BoundProject == "" {
 		return nil
 	}
-	if e.Spawn != nil {
+	if e.BoundProject != "" && (dir != e.BoundProject || e.CheckProject == nil) {
+		return &RefusedError{errors.New("the plugin is not running for this project")}
+	}
+	if e.CheckProject == nil {
+		return nil
+	}
+	if e.Spawn != nil && e.BoundProject == "" {
 		dir = ""
-	} // The guest spawner owns its actual working directory.
+	} // In a shared guest the spawner owns its actual project directory.
 	if err := e.CheckProject(dir); err != nil {
 		return &RefusedError{err}
 	}
@@ -809,7 +836,10 @@ type LoadOptions struct {
 	Version string
 	// ProjectDir is the active project folder on this computer, substituted for
 	// ${PROJECT_DIR} in host plugin arguments.
-	ProjectDir   string
+	ProjectDir string
+	// BoundProject identifies the host-selected root of a dedicated controller
+	// and guest. Empty keeps the active-project checks for a shared guest.
+	BoundProject string
 	CheckProject func(string) error
 	Approve      func(context.Context, ToolRequest) error
 	// Env gives the variables from the user's settings for a plugin that
@@ -868,7 +898,8 @@ func LoadPlugins(ctx context.Context, dir string, options LoadOptions) ([]*Exter
 		if options.GuestOnly && manifest.Kind != KindGuest {
 			continue
 		}
-		plugin := &External{Manifest: manifest, Dir: path, ProjectDir: options.ProjectDir, CheckProject: options.CheckProject, Approve: approve}
+		plugin := &External{Manifest: manifest, Dir: path, ProjectDir: options.ProjectDir,
+			BoundProject: options.BoundProject, CheckProject: options.CheckProject, Approve: approve}
 		if manifest.Kind == KindGuest {
 			plugin.Spawn = func(ctx context.Context) (*exec.Cmd, error) { return options.Guest(ctx, manifest, path) }
 		} else if options.Env != nil {

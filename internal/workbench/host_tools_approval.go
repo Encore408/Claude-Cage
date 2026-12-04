@@ -164,6 +164,7 @@ func (a *hostApprovals) approveTool(ctx context.Context, request hostbridge.Tool
 		Plugin:    request.Plugin,
 		Tool:      request.Tool,
 		Arguments: request.Arguments,
+		Project:   request.Project,
 		FromView:  request.FromView,
 		ForceAsk:  forceAsk,
 	}
@@ -173,6 +174,8 @@ func (a *hostApprovals) approveTool(ctx context.Context, request hostbridge.Tool
 		Plugin:      request.Plugin,
 		Tool:        request.Tool,
 		Arguments:   request.Arguments,
+		Project:     request.Project,
+		ProjectName: approvalProjectName(request.Project),
 		Permissions: a.permissions[request.Plugin],
 		FromView:    request.FromView,
 		ForceAsk:    forceAsk,
@@ -181,12 +184,23 @@ func (a *hostApprovals) approveTool(ctx context.Context, request hostbridge.Tool
 	if forceAsk {
 		footer = "\n\n此敏感控制操作不支持始终允许，每次执行均需由你确认。"
 	}
-	return a.decideWithRequest(ctx, hostGrantPlugin+request.Plugin, a.permissions[request.Plugin], request.Arguments, len(request.Arguments),
+	return a.decideWithRequest(ctx, hostGrantPlugin+request.Plugin, a.permissions[request.Plugin], request.Arguments+request.Project, len(request.Arguments),
 		title,
-		"插件「"+request.Plugin+"」\n工具　"+request.Tool+source+"\n\n"+request.Arguments+footer, prompt, uiReq, forceAsk)
+		"插件「"+request.Plugin+"」\n工具　"+request.Tool+source+pluginApprovalProject(request.Project)+"\n\n"+request.Arguments+footer, prompt, uiReq, forceAsk)
+}
+
+func pluginApprovalProject(project string) string {
+	if project == "" {
+		return ""
+	}
+	return "\n项目「" + approvalProjectName(project) + "」\n项目目录　" + project
 }
 
 func approvalProjectName(project string) string {
+	// A remote Windows workload may be viewed from a Unix desktop.
+	if strings.HasPrefix(project, `\\`) || len(project) > 2 && project[1] == ':' && project[2] == '\\' {
+		project = strings.ReplaceAll(project, `\`, "/")
+	}
 	name := filepath.Base(project)
 	if name == "" || name == "." || name == string(filepath.Separator) {
 		return project

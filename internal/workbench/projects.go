@@ -139,6 +139,18 @@ type projectShare struct {
 	stderr    *fileControlStderr
 }
 
+func (p *projectShare) connected() bool {
+	if p == nil {
+		return false
+	}
+	select {
+	case <-p.done:
+		return false
+	default:
+		return true
+	}
+}
+
 func (p *projectShare) stop() {
 	p.once.Do(func() {
 		if p.cmd != nil && p.cmd.Process != nil {

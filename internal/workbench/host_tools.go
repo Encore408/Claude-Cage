@@ -181,9 +181,8 @@ func (s *Server) startHostTools(serving bool) error {
 			}
 		}
 	}
-	external, failures := hostbridge.LoadPlugins(ctx, filepath.Join(s.profile, "plugins"), hostbridge.LoadOptions{
+	external, failures := s.loadHostPlugins(ctx, hostbridge.LoadOptions{
 		Taken: hostbridge.CommandTools(true, true), TakenPrompts: []string{hostCommandsPlugin}, Off: off, Version: version.Version,
-		ProjectDir: s.hostActiveProjectDir(), CheckProject: s.checkCLIHostProject,
 		Approve: approvals.approveTool, Guest: s.guestPluginCommand, GuestOnly: !serving, Env: s.workspaceControlPluginEnv(control)})
 	var problems []string
 	pluginProblems := map[string]string{}
@@ -485,7 +484,7 @@ func (s *Server) hostToolDirs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.projectRoot != "" {
-		if _, ok := s.projectShares[s.projectRoot]; ok {
+		if s.projectShares[s.projectRoot].connected() {
 			return []string{s.projectRoot}
 		}
 		return nil
@@ -513,14 +512,28 @@ const hostPluginNeedsProject = "请先打开一个项目文件夹以使用此插
 // never stands in another shared folder for the current one.
 func (s *Server) hostActiveProjectDir() string {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.clientWorkspace != "" {
+	dir := s.preferences.Workspace
+	if s.projectRoot != "" {
+		dir = s.projectRoot
+	} else if s.clientWorkspace != "" {
+		dir = ""
+	}
+	share, shared := s.projectShares[dir]
+	s.mu.Unlock()
+	if s.projectRoot != "" && !share.connected() {
 		return ""
 	}
-	if _, shared := s.projectShares[s.preferences.Workspace]; shared {
-		return s.preferences.Workspace
+	if shared && dir != "" && s.checkBoundProject(dir) == nil {
+		return dir
 	}
 	return ""
+}
+
+func (s *Server) loadHostPlugins(ctx context.Context, options hostbridge.LoadOptions) ([]*hostbridge.External, []error) {
+	options.ProjectDir = s.hostActiveProjectDir()
+	options.BoundProject = s.projectRoot
+	options.CheckProject = s.checkCLIHostProject
+	return hostbridge.LoadPlugins(ctx, s.hostPluginDir(), options)
 }
 
 // hostPluginRestartTimeout bounds restarting the plugins that take the
@@ -560,7 +573,7 @@ func (s *Server) restartProjectPlugins() <-chan struct{} {
 				return
 			}
 			var dir func() string
-			if plugin.Manifest.Kind != hostbridge.KindGuest {
+			if plugin.Manifest.Kind != hostbridge.KindGuest || s.projectRoot != "" {
 				dir = s.hostActiveProjectDir
 			}
 			err := plugin.Restart(ctx, dir)
@@ -644,7 +657,7 @@ func (s *Server) guestActiveProjectDir() string {
 	s.mu.Lock()
 	clientWorkspace := s.clientWorkspace
 	s.mu.Unlock()
-	if clientWorkspace != "" {
+	if clientWorkspace != "" && s.projectRoot == "" {
 		return clientWorkspace
 	}
 	hostDir := s.hostActiveProjectDir()

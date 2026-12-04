@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -357,6 +356,12 @@ func validateRemoteApprovalPrompt(p remoteApprovalPrompt) error {
 		if strings.TrimSpace(p.Plugin) == "" || strings.TrimSpace(p.Tool) == "" {
 			return errors.New("tool approval prompt is incomplete")
 		}
+		if strings.ContainsAny(p.Project, "\n\t") {
+			return errors.New("project name must fit on one line")
+		}
+		if err := check(p.Project, 1024); err != nil {
+			return err
+		}
 		if err := check(p.Plugin, 80); err != nil {
 			return err
 		}
@@ -380,11 +385,7 @@ func formatRemoteApprovalDialog(hostName string, p remoteApprovalPrompt) (title,
 	if p.Kind == "command" {
 		projectLine := ""
 		if strings.TrimSpace(p.Project) != "" {
-			project := filepath.Base(p.Project)
-			if project == "" || project == "." || project == string(filepath.Separator) {
-				project = p.Project
-			}
-			projectLine = "\n项目「" + project + "」"
+			projectLine = "\n项目「" + approvalProjectName(p.Project) + "」"
 		}
 		shellLine := ""
 		if p.Shell != "" {
@@ -400,7 +401,7 @@ func formatRemoteApprovalDialog(hostName string, p remoteApprovalPrompt) (title,
 		title = fmt.Sprintf("允许远程主机「%s」上的插件页面使用工具？", label)
 		source = "\n来源　插件自己的页面"
 	}
-	return title, "远程主机　" + label + "\n插件「" + p.Plugin + "」\n工具　" + p.Tool + source + "\n\n" + p.Arguments +
+	return title, "远程主机　" + label + "\n插件「" + p.Plugin + "」\n工具　" + p.Tool + source + pluginApprovalProject(p.Project) + "\n\n" + p.Arguments +
 		"\n\n插件将在远程主机上运行。「始终允许」会记住远程主机上对该插件的授权，以后不再询问；可在插件页随时撤销。"
 }
 
@@ -410,21 +411,21 @@ func remoteApprovalUIRequest(hostName string, p remoteApprovalPrompt) uiApproval
 		label = "远程主机"
 	}
 	req := uiApprovalRequest{
-		Kind:      p.Kind,
-		Target:    "remote",
-		HostName:  label,
-		Plugin:    p.Plugin,
-		Tool:      p.Tool,
-		Project:   p.Project,
-		Dir:       p.Dir,
-		Shell:     p.Shell,
-		Command:   p.Command,
-		Arguments: p.Arguments,
-		FromView:  p.FromView,
-		ForceAsk:  p.ForceAsk,
+		Kind:        p.Kind,
+		Target:      "remote",
+		HostName:    label,
+		Plugin:      p.Plugin,
+		Tool:        p.Tool,
+		Project:     p.Project,
+		ProjectName: approvalProjectName(p.Project),
+		Dir:         p.Dir,
+		Shell:       p.Shell,
+		Command:     p.Command,
+		Arguments:   p.Arguments,
+		FromView:    p.FromView,
+		ForceAsk:    p.ForceAsk,
 	}
 	if p.Kind == "command" {
-		req.ProjectName = approvalProjectName(p.Project)
 		req.ProjectGrant = p.ProjectGrant
 		req.Permissions = hostCommandsPermissions
 		if p.ProjectGrant {

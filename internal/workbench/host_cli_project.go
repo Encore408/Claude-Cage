@@ -342,6 +342,14 @@ func (s *Server) cliArguments(args []string, dir string, use *hostCLIUse) ([]str
 // project-bound tool may run only if every possible CLI caller shares that
 // folder. Explicit calls from the installed plugin's own view remain separate.
 func (s *Server) checkCLIHostProject(dir string) error {
+	// Every terminal using this controller belongs to its dedicated guest.
+	// Only the host's mounted root establishes the target for its plugins.
+	if s.projectRoot != "" {
+		if dir == "" || dir != s.hostActiveProjectDir() {
+			return errors.New("插件的目标项目未连接到此环境")
+		}
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for use := range s.hostCLIUses {

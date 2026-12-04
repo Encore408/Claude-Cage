@@ -65,14 +65,14 @@ function modalHeader(item, tr) {
       title: tr("在远程主机调用插件"),
       badgeClass: "remote",
       Icon: Server,
-      sub: [host, item.plugin].filter(Boolean),
+      sub: [host, item.project_name, item.plugin].filter(Boolean),
     };
   }
   return {
     title: item.from_view ? tr("插件页面调用工具") : tr("调用本机插件"),
     badgeClass: "",
     Icon: Puzzle,
-    sub: [item.plugin].filter(Boolean),
+    sub: [item.project_name, item.plugin].filter(Boolean),
   };
 }
 
@@ -170,6 +170,7 @@ export function HostApprovalModal({ item, queueCount = 1, submitting = false, er
   const permissions = Array.isArray(item.permissions)
     ? item.permissions.filter((name) => Boolean(permissionMeta[name]))
     : [];
+  const directory = item.kind === "command" ? item.dir : item.project;
 
   return (
     <div className="host-approval-scrim">
@@ -223,10 +224,11 @@ export function HostApprovalModal({ item, queueCount = 1, submitting = false, er
         </header>
 
         <div className="host-approval-body">
-          {item.kind === "command" && item.dir && (
-            <div className="host-approval-dir" title={item.dir}>
+          {directory && (
+            <div className="host-approval-dir" title={directory}>
               <FolderOpen size={14} aria-hidden="true" />
-              <code>{item.dir}</code>
+              {item.kind === "tool" && <span>{tr("项目")}</span>}
+              <code>{directory}</code>
             </div>
           )}
 
